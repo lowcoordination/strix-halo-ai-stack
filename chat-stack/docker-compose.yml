@@ -1,0 +1,60 @@
+# Strix Halo Chat Stack
+# Ollama + OpenWebUI with Vulkan backend
+#
+# Usage:
+#   docker compose up -d
+#   Access UI at http://localhost:3000
+#
+# The magic: OLLAMA_VULKAN=1 + /dev/dri passthrough
+# Without both, you'll fall back to CPU inference.
+
+version: '3.8'
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: always
+    environment:
+      - OLLAMA_VULKAN=1
+      # Optional: Increase context size for longer conversations
+      # - OLLAMA_NUM_CTX=8192
+    ports:
+      - 11434:11434
+    volumes:
+      - ~/ollama_data:/root/.ollama
+    devices:
+      # Critical: GPU passthrough for Vulkan
+      - /dev/dri:/dev/dri
+    # Optional: Limit memory if running other services
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 100G
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: always
+    ports:
+      - 3000:8080
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      # Optional: Enable web search
+      # - ENABLE_RAG_WEB_SEARCH=true
+    volumes:
+      - ~/openwebui_data:/app/backend/data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      - ollama
+
+# Optional: Add a model download service
+#  model-loader:
+#    image: ollama/ollama:latest
+#    container_name: model-loader
+#    depends_on:
+#      - ollama
+#    entrypoint: >
+#      sh -c "sleep 10 && ollama pull gpt-oss:120b"
+#    network_mode: "service:ollama"
