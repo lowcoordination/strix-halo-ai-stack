@@ -10,7 +10,7 @@
 
 This repository contains the complete, reproducible configuration for running large language models locally on the Framework Desktop with AMD Strix Halo. It accompanies the article:
 
-> **[The Strix Halo Starter Pack: Configuring Ryzen AI Max 395 for Local LLMs](https://dev.to/lowcoordination/the-strix-halo-starter-pack-configuring-ryzen-ai-max-395-for-local-llms-2597-temp-slug-4837674?preview=495fc6a5a7e798f0bec09a822c71662839ae5e6e07fd4b34a1c62d78d5b7194d77e46a1923a67b2b2c1f1e4cb48b65a658facef78d3257a1ab832ce5)**
+> **[The Strix Halo Starter Pack: Configuring Ryzen AI Max 395 for Local LLMs](https://biuiw.hashnode.dev/the-strix-halo-starter-pack-configuring-ryzen-ai-max-395-for-local-llms)**
 
 The key insight: **Use Vulkan, not ROCm.** The current ROCm stack has synchronization issues with Strix Halo's unified memory architecture. Vulkan (RADV) handles it natively.
 
