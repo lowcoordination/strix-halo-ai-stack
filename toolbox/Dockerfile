@@ -1,54 +1,50 @@
-# Strix Halo Model Toolbox
-# Ephemeral container for downloading large model files
-#
-# Build:
-#   docker build -t framework-toolbox .
-#
-# Usage:
-#   docker run -it --rm -v ~/models:/data framework-toolbox
-#
-# Inside the container:
-#   # Download with aria2 (16 parallel connections, resumable)
-#   aria2c -x 16 -s 16 -c "https://huggingface.co/..." -o model.gguf
-#
-#   # Or use huggingface-cli for authenticated downloads
-#   huggingface-cli download Qwen/Qwen3-Next-80B-A3B-Instruct --local-dir /data
+FROM python:3.11-slim AS builder
 
-FROM alpine:latest
+# 1. Build Stage: Compile llama.cpp tools
+# We use a separate stage so the final image doesn't keep all the heavy compilers (gcc, etc.)
+RUN apt-get update && apt-get install -y \
+    build-essential cmake git
 
-# Install download tools
-RUN apk add --no-cache \
-    git \
-    git-lfs \
-    aria2 \
-    curl \
-    wget \
-    python3 \
-    py3-pip \
-    && pip3 install --break-system-packages \
-        huggingface-hub \
-        hf-transfer
+WORKDIR /build
+RUN git clone https://github.com/ggerganov/llama.cpp
+WORKDIR /build/llama.cpp
+# Build only the useful tools, not the full server, to keep it faster
+RUN cmake -B build -DGGML_NATIVE=OFF && \
+    cmake --build build --config Release -t llama-quantize llama-gguf-split llama-cli
 
-# Enable fast HuggingFace transfers
+# --- Final Stage ---
+FROM python:3.11-slim
+
+# 2. System Utilities
+# aria2: Multi-connection downloader (essential for speed)
+# ncdu: Visual disk usage (essential for cleaning up)
+# rclone: Syncs with your QNAP or Cloud
+# tmux: Keeps downloads alive if you disconnect
+# vim/nano: For quick Modelfile edits
+RUN apt-get update && apt-get install -y \
+    curl wget git git-lfs \
+    aria2 ncdu rclone tmux \
+    vim procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# 3. Install Ollama CLI (Client only)
+# Useful for 'ollama create' and 'ollama push' operations
+RUN curl -fsSL https://ollama.com/install.sh | sh
+
+# 4. Python AI Tools
+# hf_transfer: Enables max-bandwidth downloads for HuggingFace
+# gguf/sentencepiece: Required for converting raw .safetensors to .gguf
+RUN pip install --no-cache-dir 'huggingface_hub[cli,hf_transfer]' \
+    numpy sentencepiece gguf protobuf
+
+# 5. Copy compiled binaries from the builder stage
+COPY --from=builder /build/llama.cpp/build/bin/llama-quantize /usr/local/bin/
+COPY --from=builder /build/llama.cpp/build/bin/llama-gguf-split /usr/local/bin/
+COPY --from=builder /build/llama.cpp/build/bin/llama-cli /usr/local/bin/
+
+# 6. Configuration
 ENV HF_HUB_ENABLE_HF_TRANSFER=1
-
-# Working directory is the mounted volume
 WORKDIR /data
 
-# Default to interactive shell
-ENTRYPOINT ["/bin/sh"]
-
-# Example commands (run interactively):
-#
-# Download GGUF with aria2 (fastest, resumable):
-#   aria2c -x 16 -s 16 -c \
-#     "https://huggingface.co/TheBloke/model/resolve/main/model.Q4_K_M.gguf" \
-#     -o model.Q4_K_M.gguf
-#
-# Download from HuggingFace Hub:
-#   huggingface-cli download Qwen/Qwen3-Next-80B-A3B-Instruct \
-#     --include "*.gguf" \
-#     --local-dir /data
-#
-# Login to HuggingFace (for gated models):
-#   huggingface-cli login
+# Default to bash so you have full control
+ENTRYPOINT ["/bin/bash"]
